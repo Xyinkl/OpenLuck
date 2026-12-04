@@ -950,3 +950,11 @@ test('draw.html renders only via textContent and never touches secrets or localS
   assert.ok(/textContent/.test(html));
   assert.ok(/\/api\/draws\//.test(html));
 });
+
+test('draw.html constrains long hashes and tables on narrow screens', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'draw.html'), 'utf8');
+  assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1\.0">/);
+  assert.match(html, /table-layout:\s*fixed/, 'tables must not size to unbreakable digest strings');
+  assert.match(html, /overflow-wrap:\s*anywhere/, 'long hashes must wrap inside table cells');
+  assert.match(html, /pre\s*\{[^}]*max-width:\s*100%/s, 'code blocks scroll internally, not the page');
+});

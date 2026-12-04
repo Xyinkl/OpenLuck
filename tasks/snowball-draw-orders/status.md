@@ -1,6 +1,6 @@
 # Status — snowball-draw-orders
 
-- 当前阶段：Codex 复审 5 条意见已修复并复验，待 Codex 二次审查
+- 当前阶段：Codex 复审 5 条意见已修复；移动端真实浏览器溢出已修复，待 Codex 复核
 - 最后更新：2026-12-04
 - 活动会话：`ses_dbeb48da4ffeUvqOjluRN101lt`
 - 实际模型：`bailian/deepseek-v4.1-flash-1017`
@@ -11,10 +11,11 @@
 
 ## 最近验证
 
-- `npm test`：54 pass / 0 fail（36 handler+D1、7 algorithm、11 legacy i18n）
+- `npm test`：55 pass / 0 fail（37 handler+D1、7 algorithm、11 legacy i18n）
 - `npm run test:draws`：新 API 子集通过
 - `bash scripts/package-static.sh /tmp/openluck-dist-check`：10 个白名单文件
 - `npx wrangler pages functions build`：Compiled Worker successfully
+- 移动端：headless Chrome 合成 64 hex 数据，320/390 宽 `scrollWidth` 均等于视口（修复前 1094）
 
 ## 未验证
 

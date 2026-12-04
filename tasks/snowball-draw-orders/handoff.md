@@ -28,6 +28,15 @@
 - 状态：`pending`（确认不足/RPC 可重试失败）→ `provisional`（hash 已验证、结果已存）→ `completed`（RPC 的 finalized 区块结构合法且高度 >= target）；finalized 缺失/失败保持 provisional 可重试；预 finality 重组 → `failed/CHAIN_REORG`，不重抽；终态不调 RPC。
 - 安全：secret 缺失 fail closed；Bearer 恒定时间比较；限速、256 KiB body 上限、写接口 Origin allowlist；公开响应白名单不含 clientId/key/roster/secret/RPC URL。
 
+## 移动端复审修复（2026-12-04）
+
+针对 `mobile-review.md`（预览页 390 宽 `document.scrollWidth=633`，长摘要撑大表格）：
+
+- `draw.html` 表格改为 `table-layout: fixed`，单元格 `overflow-wrap: anywhere`，64 hex 摘要/区块哈希/结果摘要只在列内换行；`pre` 增加 `max-width: 100%`，代码块内部横向滚动。
+- 320/390 宽真实浏览器验证：用同一页面注入合成数据（64 字符 digest/hash、长 slotId、长奖品名、长标题），headless Chrome `scrollWidth` 分别等于 320/390；修复前同一用例为 1094。
+- 新增静态回归测试 `draw.html constrains long hashes and tables on narrow screens`。
+- 仅改 `draw.html`、`tests/draws.test.mjs`、`docs/draw-api.md` 与任务记录；未修改/提交 Codex 正在配置的 `wrangler.toml`，未部署、未 push。
+
 ## Codex 复审修复（2026-12-04）
 
 针对 `codex-review.md` 的 5 条意见已处理：
@@ -42,8 +51,8 @@
 
 ```text
 npm test
-ℹ tests 54  ℹ pass 54  ℹ fail 0
-（36 handler/D1 集成 + 7 algorithm + 11 legacy i18n）
+ℹ tests 55  ℹ pass 55  ℹ fail 0
+（37 handler/D1 集成 + 7 algorithm + 11 legacy i18n）
 
 bash scripts/package-static.sh /tmp/openluck-dist-check
 packaged 10 static files

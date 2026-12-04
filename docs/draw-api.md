@@ -442,7 +442,7 @@ Frozen compatibility vectors (upstream `1cdbd64`):
 
 ```bash
 npm ci
-npm test                         # 54 tests: 36 handler/D1 + 7 algorithm + 11 legacy
+npm test                         # 55 tests: 37 handler/D1 + 7 algorithm + 11 legacy
 npm run test:draws               # new API only
 bash scripts/package-static.sh /tmp/openluck-dist
 npx wrangler pages functions build --outdir /tmp/openluck-fn
@@ -455,6 +455,13 @@ concurrent creates, unique-index enforcement, rate limiting, future-block
 margin, wrong chain, RPC failure/recovery, provisional/complete lifecycle,
 immutability after finalization, reorg terminality, public leakage, the static
 allowlist, and the page's textContent-only rendering.
+
+`draw.html` uses `table-layout: fixed` plus `overflow-wrap: anywhere` for
+digest/hash cells, so a 64-hex value wraps inside its column instead of widening
+the page; `pre` code blocks scroll internally (`max-width: 100%`). This was
+checked in headless Chrome with long synthetic digests, hashes, slot IDs and
+prize names at 320 px and 390 px: `document.documentElement.scrollWidth` equals
+the viewport width in both cases.
 
 Not covered locally: a live Pages deployment, real Ethereum finality timing,
 Cloudflare edge caching/rate-limit behaviour, and browser visual QA. Do not run

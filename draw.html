@@ -84,8 +84,11 @@
   .note.warn { border-left-color: var(--red); color: var(--red-d); }
   .note.ok { border-left-color: var(--green-d); color: var(--black); }
 
-  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; table-layout: fixed; }
+  th, td {
+    text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee;
+    vertical-align: top; overflow-wrap: anywhere; word-break: break-word;
+  }
   th { font-size: 11px; letter-spacing: .5px; text-transform: uppercase; color: var(--dim); }
   td.num { font-family: 'Courier New', monospace; font-weight: 700; white-space: nowrap; }
   .winner-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -93,6 +96,7 @@
 
   pre {
     background: #1f1f1f; color: #f1f1f1; padding: 14px; overflow-x: auto;
+    max-width: 100%;
     font-family: 'Courier New', monospace; font-size: 12px; line-height: 1.6;
     white-space: pre; margin-top: 8px;
   }
