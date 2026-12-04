@@ -3,6 +3,7 @@
 - 分支：`snowball-draw-orders`（基线 `1cdbd64`）
 - 实现提交：`cfb05ca` feat(draws): add Snowball draw-order API with D1 idempotency
 - 复审修复提交：`bbff386` fix(draws): require verified finality and harden settlement
+- 移动端修复提交：`10f9ac9` fix(draw): prevent mobile horizontal overflow from long digests
 - 会话：`ses_dbeb48da4ffeUvqOjluRN101lt`；模型：`bailian/deepseek-v4.1-flash-1017`
 - 状态：仅本地实现与测试；**未 push、未部署、未创建真实抽奖、未读取生产 secret**
 
