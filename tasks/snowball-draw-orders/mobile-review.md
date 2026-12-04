@@ -1,0 +1,2 @@
+# 预览浏览器复审
+预览已部署 https://snowball-draw-orders.openluck.pages.dev/draw?id=00000000-0000-4000-8000-000000000014 。仅独立preview D1人工合成测试行，无真实抽奖。390宽document.scrollWidth=633，mPrizeDigest/mRosterDigest/bHash/resultDigest长串撑大table。修复draw.html移动端表格长串换行（table fixed适当列宽/overflow-wrap:anywhere；奖品列必要时独立横向滚动容器但页面不能横向溢出），320/390兼容。只改draw.html及相关测试/文档，勿碰Codex正在配置的wrangler.toml，不要commit它，不部署不push不读secret。npm test后独立commit交Codex。

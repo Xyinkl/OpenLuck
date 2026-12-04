@@ -1,34 +1,24 @@
 name = "openluck"
 compatibility_date = "2024-01-01"
-
-# ── Pages deployment settings ──────────────────────────────────────────────────
-# Build output directory (static files)
-pages_build_output_dir = "."
-
-# ── KV Namespace Binding ───────────────────────────────────────────────────────
-# Step 1: Create the namespace:
-#   wrangler kv:namespace create OPENLUCK_KV
-# Step 2: Copy the `id` from the output and paste below.
-# Step 3: For local dev, also create a preview namespace:
-#   wrangler kv:namespace create OPENLUCK_KV --preview
-#   paste the preview_id below.
+pages_build_output_dir = "dist"
 
 [[kv_namespaces]]
-binding    = "OPENLUCK_KV"
-id         = "74d72f250510403da300f875b21ad97d"
+binding = "OPENLUCK_KV"
+id = "74d72f250510403da300f875b21ad97d"
 preview_id = "38b6cb28369a448f968d142451db2e0d"
 
-# ── D1 database for Snowball draw orders (optional) ───────────────────────────
-# The legacy KV API does not need this. The new /api/draws routes answer
-# 503 NOT_CONFIGURED until DRAW_DB is bound.
-# Step 1: npx wrangler d1 create openluck-draws
-# Step 2: npx wrangler d1 migrations apply openluck-draws --remote
-# Step 3: uncomment, replace <D1_DATABASE_ID> with the id printed in step 1,
-#         and add DRAW_ADMIN_SECRET with:
-#   npx wrangler pages secret put DRAW_ADMIN_SECRET --project-name openluck
-# See docs/draw-api.md for the full variable list.
-#
-# [[d1_databases]]
-# binding       = "DRAW_DB"
-# database_name = "openluck-draws"
-# database_id   = "<D1_DATABASE_ID>"
+[[d1_databases]]
+binding = "DRAW_DB"
+database_name = "openluck-draws-production"
+database_id = "5258a42f-0076-462b-9a3f-8592ba7b4b7f"
+migrations_dir = "migrations"
+
+[[env.preview.kv_namespaces]]
+binding = "OPENLUCK_KV"
+id = "38b6cb28369a448f968d142451db2e0d"
+
+[[env.preview.d1_databases]]
+binding = "DRAW_DB"
+database_name = "openluck-draws-preview"
+database_id = "57a52565-983d-4d85-b2c9-4e22d96f5eed"
+migrations_dir = "migrations"
