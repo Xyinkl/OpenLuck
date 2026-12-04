@@ -1,0 +1,17 @@
+# Explicit public static allowlist for Cloudflare Pages uploads.
+# Only these repository-root files are copied into dist/ by package-static.sh.
+# Everything else (tasks/, tests/, migrations/, functions/, node_modules/, docs/,
+# wrangler.toml, package.json, this scripts/ directory, ref.htm) stays unpublished.
+#
+# One filename per line. Paths with '/' or '..' are rejected by the script.
+
+index.html
+history.html
+draw.html
+i18n.js
+analytics.js
+_headers
+robots.txt
+sitemap.xml
+llms.txt
+a3d51cf26561f062a6bd53e8d8a06022.txt

@@ -27,6 +27,9 @@
 /history.html
   Cache-Control: public, max-age=60, stale-while-revalidate=300
 
+/draw.html
+  Cache-Control: public, max-age=60, stale-while-revalidate=300
+
 /robots.txt
   Cache-Control: public, max-age=3600
 

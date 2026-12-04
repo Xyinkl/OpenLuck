@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="OpenLuck 抽奖单公开验证页：查看冻结参数、目标区块、中奖顺序、奖品分配与独立验算方法。">
+<title>OpenLuck — 抽奖单验证</title>
+<style>
+  :root {
+    --black:    #212529;
+    --white:    #fff;
+    --blue:     #209cee;
+    --blue-d:   #006bb3;
+    --yellow:   #f7d51d;
+    --yellow-d: #e59400;
+    --red:      #e76e55;
+    --red-d:    #8c2022;
+    --green:    #92cc41;
+    --green-d:  #4aa52e;
+    --shadow:   #adafbc;
+    --dim:      #777;
+    --pb5: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='5'%3E%3Cpath d='M2 1 h1 v1 h-1 z M1 2 h1 v1 h-1 z M3 2 h1 v1 h-1 z M2 3 h1 v1 h-1 z' fill='%23212529'/%3E%3C/svg%3E");
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 13px;
+    line-height: 1.8;
+    color: var(--black);
+    background: var(--white);
+  }
+  a { color: var(--blue-d); }
+  .global-header { background: var(--white); border-bottom: 1px solid #eee; }
+  .header-inner {
+    max-width: 1080px; margin: 0 auto; padding: 14px 20px;
+    display: flex; align-items: center; gap: 14px;
+  }
+  .header-inner .logo { font-size: 34px; }
+  .header-inner h1 { font-size: 16px; }
+  .header-inner p { font-size: 12px; color: var(--dim); margin-top: 2px; }
+  .header-inner nav { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+  .nav-btn {
+    display: inline-flex; align-items: center; padding: 4px 10px;
+    border: 2px solid var(--black); background: var(--white);
+    color: var(--black); text-decoration: none; font-weight: 700; font-size: 12px;
+  }
+  .nav-btn:hover { background: #f2f2f2; }
+
+  main { max-width: 1080px; margin: 0 auto; padding: 18px 20px 60px; }
+
+  .pbox {
+    position: relative; background: var(--white); padding: 18px 18px 14px;
+    margin: 22px 4px 20px; border-style: solid; border-width: 4px;
+    border-image-slice: 2; border-image-width: 2; border-image-outset: 2;
+    border-image-source: var(--pb5); border-image-repeat: stretch;
+  }
+  .pbox > .title {
+    display: table; padding: 0 8px; margin: -2.2rem 0 0.9rem;
+    font-size: 11px; letter-spacing: 1px; text-transform: uppercase;
+    background: var(--white); font-weight: 700;
+  }
+
+  .status-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .pill {
+    display: inline-block; padding: 2px 10px; font-size: 12px; font-weight: 700;
+    border: 2px solid var(--black); background: #efefef;
+  }
+  .pill.pending { background: var(--yellow); }
+  .pill.provisional { background: var(--blue); color: var(--white); border-color: var(--blue-d); }
+  .pill.completed { background: var(--green); }
+  .pill.failed { background: var(--red); color: var(--white); border-color: var(--red-d); }
+
+  h2.draw-title { font-size: 22px; line-height: 1.4; word-break: break-word; }
+  .sub { color: var(--dim); font-size: 12px; margin-top: 4px; word-break: break-all; }
+
+  .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 18px; margin-top: 14px; }
+  .meta-item { border-top: 1px solid #eee; padding-top: 6px; min-width: 0; }
+  .meta-item .k { color: var(--dim); font-size: 11px; letter-spacing: .5px; text-transform: uppercase; }
+  .meta-item .v { font-weight: 600; word-break: break-all; }
+  .mono { font-family: 'Courier New', monospace; font-size: 12px; }
+
+  .note { background: #f8f8f6; border-left: 4px solid var(--black); padding: 8px 12px; margin: 12px 0; color: var(--dim); }
+  .note.warn { border-left-color: var(--red); color: var(--red-d); }
+  .note.ok { border-left-color: var(--green-d); color: var(--black); }
+
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
+  th { font-size: 11px; letter-spacing: .5px; text-transform: uppercase; color: var(--dim); }
+  td.num { font-family: 'Courier New', monospace; font-weight: 700; white-space: nowrap; }
+  .winner-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .winner-chip { border: 2px solid var(--black); padding: 1px 8px; font-family: 'Courier New', monospace; font-weight: 700; }
+
+  pre {
+    background: #1f1f1f; color: #f1f1f1; padding: 14px; overflow-x: auto;
+    font-family: 'Courier New', monospace; font-size: 12px; line-height: 1.6;
+    white-space: pre; margin-top: 8px;
+  }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  button.btn {
+    font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+    border: 2px solid var(--black); background: var(--white); color: var(--black);
+    padding: 5px 12px;
+  }
+  button.btn:hover { background: #f2f2f2; }
+  button.btn.primary { background: var(--blue); border-color: var(--blue-d); color: var(--white); }
+  button.btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+  .load-error { border: 2px solid var(--red); background: #fff3f0; color: var(--red-d); padding: 12px; }
+  .hidden { display: none !important; }
+  .footnote { color: var(--dim); font-size: 11px; margin-top: 10px; }
+
+  @media (max-width: 640px) {
+    .header-inner { align-items: flex-start; }
+    .header-inner .logo { font-size: 28px; }
+    .header-inner p { display: none; }
+    h2.draw-title { font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="global-header">
+  <div class="header-inner">
+    <span class="logo">🎲</span>
+    <div>
+      <h1>OpenLuck</h1>
+      <p>基于以太坊区块哈希 · 公开透明抽奖 · 完全可独立验证</p>
+    </div>
+    <nav>
+      <a href="/" class="nav-btn">🎲 发起抽奖</a>
+      <a href="/history" class="nav-btn">📋 历史记录</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div id="loadError" class="load-error hidden" role="alert"></div>
+
+  <section class="pbox" id="drawBox">
+    <p class="title">Draw Order · 抽奖单</p>
+    <div class="status-line">
+      <span class="pill" id="statusPill">加载中</span>
+      <span class="sub" id="statusHint">正在读取公开验证数据…</span>
+    </div>
+    <h2 class="draw-title" id="drawTitle">—</h2>
+    <div class="sub" id="drawId"></div>
+
+    <div class="meta-grid">
+      <div class="meta-item"><div class="k">目标区块</div><div class="v" id="mTarget">—</div></div>
+      <div class="meta-item"><div class="k">总参与人数</div><div class="v" id="mTotal">—</div></div>
+      <div class="meta-item"><div class="k">中奖人数 / 奖品数</div><div class="v" id="mCount">—</div></div>
+      <div class="meta-item"><div class="k">规则版本</div><div class="v mono" id="mRules">—</div></div>
+      <div class="meta-item"><div class="k">创建时间</div><div class="v" id="mCreated">—</div></div>
+      <div class="meta-item"><div class="k">创建时链上高度</div><div class="v mono" id="mHeight">—</div></div>
+    </div>
+    <div class="note" id="statusNote">目标区块确认后，结果由该区块哈希决定；服务端不会使用任何人提交的 winners。</div>
+    <div class="btn-row">
+      <button class="btn primary" type="button" id="refreshBtn">刷新状态</button>
+      <span class="sub" id="pollInfo"></span>
+    </div>
+  </section>
+
+  <section class="pbox">
+    <p class="title">Frozen Parameters · 冻结参数</p>
+    <table>
+      <tbody>
+        <tr><th style="width:34%">奖品清单摘要 prizeDigest</th><td class="mono" id="mPrizeDigest">—</td></tr>
+        <tr><th>名单承诺摘要 rosterDigest</th><td class="mono" id="mRosterDigest">—</td></tr>
+      </tbody>
+    </table>
+    <h3 style="margin-top:14px;font-size:13px;">奖品与槽位（按冻结顺序，slot 1…n）</h3>
+    <table>
+      <thead><tr><th style="width:60px">#</th><th style="width:30%">slotId</th><th>奖品名称</th></tr></thead>
+      <tbody id="slotRows"></tbody>
+    </table>
+    <div class="footnote">prizeDigest = SHA-256(JSON.stringify([{slotId, name}, …]))，数组顺序即冻结顺序，创建后不可修改。</div>
+  </section>
+
+  <section class="pbox">
+    <p class="title">Block · 区块验证</p>
+    <div id="blockPending" class="note">目标区块尚未达到确认策略，结果暂未生成。本页可继续刷新。</div>
+    <table id="blockTable" class="hidden">
+      <tbody>
+        <tr><th style="width:34%">区块号</th><td class="mono" id="bNumber">—</td></tr>
+        <tr><th>区块哈希</th><td class="mono" id="bHash">—</td></tr>
+        <tr><th>区块时间</th><td id="bTime">—</td></tr>
+        <tr><th>确认数</th><td class="mono" id="bConf">—</td></tr>
+        <tr><th>最终确认 (finalized)</th><td id="bFinal">—</td></tr>
+      </tbody>
+    </table>
+    <div class="footnote" id="bLinkWrap"></div>
+  </section>
+
+  <section class="pbox">
+    <p class="title">Result · 结果与奖品分配</p>
+    <div id="resultPending" class="note">尚未出结果。中奖顺序与奖品分配会在区块验证后公开。</div>
+    <div id="resultBody" class="hidden">
+      <h3 style="font-size:13px;">原始中奖顺序 winnerOrder（集合按首次命中顺序）</h3>
+      <div class="winner-list" id="orderChips"></div>
+      <h3 style="margin-top:14px;font-size:13px;">中奖号码 winners（升序副本，仅用于展示集合）</h3>
+      <div class="winner-list" id="winnerChips"></div>
+      <h3 style="margin-top:14px;font-size:13px;">奖品分配 assignments（winnerOrder[i] → prizeSlots[i]）</h3>
+      <table>
+        <thead><tr><th style="width:60px">#</th><th style="width:24%">中奖号码</th><th style="width:28%">slotId</th><th>奖品</th></tr></thead>
+        <tbody id="assignmentRows"></tbody>
+      </table>
+      <table style="margin-top:14px;">
+        <tbody>
+          <tr><th style="width:34%">结果摘要 resultDigest</th><td class="mono" id="mResultDigest">—</td></tr>
+        </tbody>
+      </table>
+      <div class="note">奖品按冻结的 prizeSlots 顺序分配给 winnerOrder 的同一位置，不会把升序号码重新配给不同价值的奖品。</div>
+    </div>
+  </section>
+
+  <section class="pbox">
+    <p class="title">Verify · 独立验算</p>
+    <div class="note">任何人都可以用下方 Python 代码，从公开区块哈希重新算出同一组结果。区块哈希来自 Ethereum 主网（chainId=1），不接受创建者提交的 winners。</div>
+    <pre id="pythonCode">等待区块验证后生成验算代码…</pre>
+    <div class="btn-row">
+      <button class="btn" type="button" id="copyBtn">复制验算代码</button>
+      <span class="sub" id="copyInfo"></span>
+    </div>
+    <div class="footnote">
+      算法：SHA-256(区块哈希去 0x + round 的 4 位十六进制)，取前 16 个 hex 字符转整数 % total + 1，去重直到 count 个。
+      规则版本：<span class="mono" id="rulesEcho">openluck-sha256-v1-order</span>。
+    </div>
+  </section>
+
+  <section class="pbox">
+    <p class="title">Settlement · 结算状态</p>
+    <table>
+      <tbody>
+        <tr><th style="width:34%">状态</th><td id="sStatus">—</td></tr>
+        <tr><th>可重试</th><td id="sRetryable">—</td></tr>
+        <tr><th>最近错误</th><td class="mono" id="sError">—</td></tr>
+        <tr><th>尝试次数</th><td class="mono" id="sAttempts">—</td></tr>
+        <tr><th>结果验证时间</th><td id="sVerified">—</td></tr>
+        <tr><th>最终确认时间</th><td id="sFinalized">—</td></tr>
+      </tbody>
+    </table>
+    <div class="note">本页只读取公开接口，不依赖浏览器本地存储。后台浏览器关闭不会影响抽奖单；服务端轮询到目标区块后会写入结果。</div>
+    <div class="footnote">公开数据不包含参与者 Agent ID、Telegram、微信或任何签名密钥。</div>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  var API_BASE = '/api/draws/';
+  var POLL_MS = 15000;
+  var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  var STATUS_TEXT = {
+    pending: '等待区块',
+    provisional: '结果已出 · 待最终确认',
+    completed: '已完成 · 不可更改',
+    failed: '失败 · 终态'
+  };
+  var STATUS_HINT = {
+    pending: '目标区块尚未达到确认策略，或链上数据暂不可用。',
+    provisional: '区块哈希已验证并生成结果，等待 Ethereum 最终确认（finalized）。',
+    completed: '目标区块已最终确认，结果不可覆写。',
+    failed: '抽奖单进入终态，不会改用其他区块重新抽取。'
+  };
+
+  var drawId = null;
+  var pollTimer = null;
+  var currentDraw = null;
+
+  function byId(id) { return document.getElementById(id); }
+  function setText(id, value) {
+    var node = byId(id);
+    if (node) node.textContent = value === undefined || value === null || value === '' ? '—' : String(value);
+  }
+  function show(id, visible) {
+    var node = byId(id);
+    if (node) node.classList.toggle('hidden', !visible);
+  }
+  function statusClass(status) {
+    return status === 'pending' || status === 'provisional' || status === 'completed' || status === 'failed' ? status : '';
+  }
+  function formatTime(value) {
+    if (!value) return '—';
+    var date = new Date(value);
+    if (isNaN(date.getTime())) return String(value);
+    return date.toLocaleString('zh-CN', { hour12: false });
+  }
+  function el(tag, text, className) {
+    var node = document.createElement(tag);
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    if (className) node.className = className;
+    return node;
+  }
+  function replaceChildren(node, children) {
+    node.replaceChildren.apply(node, children);
+  }
+
+  function renderError(message) {
+    var box = byId('loadError');
+    box.textContent = message;
+    box.classList.remove('hidden');
+  }
+
+  function clearError() {
+    var box = byId('loadError');
+    box.textContent = '';
+    box.classList.add('hidden');
+  }
+
+  function renderSlots(slots) {
+    var rows = slots.map(function (slot, index) {
+      var tr = document.createElement('tr');
+      tr.appendChild(el('td', index + 1, 'num'));
+      tr.appendChild(el('td', slot.slotId, 'mono'));
+      tr.appendChild(el('td', slot.name));
+      return tr;
+    });
+    replaceChildren(byId('slotRows'), rows);
+  }
+
+  function renderAssignments(assignments) {
+    var rows = assignments.map(function (item, index) {
+      var tr = document.createElement('tr');
+      tr.appendChild(el('td', index + 1, 'num'));
+      tr.appendChild(el('td', '#' + item.number, 'num'));
+      tr.appendChild(el('td', item.slotId, 'mono'));
+      tr.appendChild(el('td', item.name));
+      return tr;
+    });
+    replaceChildren(byId('assignmentRows'), rows);
+  }
+
+  function renderChips(containerId, numbers) {
+    var chips = numbers.map(function (number) { return el('span', '#' + number, 'winner-chip'); });
+    replaceChildren(byId(containerId), chips);
+  }
+
+  function buildPython(draw) {
+    if (!draw.block || !draw.winnerOrder) {
+      return '等待区块验证后生成验算代码…';
+    }
+    var slots = JSON.stringify(draw.prizeSlots);
+    var lines = [
+      '# OpenLuck 独立验算（Python 3）',
+      '# 规则版本: ' + draw.rulesVersion,
+      'import hashlib, json',
+      '',
+      'BLOCK_NUMBER = ' + draw.targetBlock,
+      'BLOCK_HASH = ' + JSON.stringify(draw.block.hash) + '   # Ethereum 主网 chainId=1',
+      'TOTAL = ' + draw.total,
+      'COUNT = ' + draw.count,
+      'SLOTS = json.loads(' + JSON.stringify(slots) + ')',
+      '',
+      'winner_order = []',
+      'selected = set()',
+      'round_no = 0',
+      'while len(winner_order) < COUNT:',
+      '    seed = (BLOCK_HASH[2:] + format(round_no, "04x")).encode()',
+      '    digest = hashlib.sha256(seed).hexdigest()',
+      '    number = int(digest[:16], 16) % TOTAL + 1',
+      '    if number not in selected:',
+      '        selected.add(number)',
+      '        winner_order.append(number)',
+      '    round_no += 1',
+      '',
+      'assignments = [',
+      '    {"number": number, "slotId": slot["slotId"], "name": slot["name"]}',
+      '    for number, slot in zip(winner_order, SLOTS)',
+      ']',
+      '',
+      'prize_json = json.dumps(',
+      '    [{"slotId": s["slotId"], "name": s["name"]} for s in SLOTS],',
+      '    ensure_ascii=False, separators=(",", ":"),',
+      ')',
+      'print("prizeDigest", hashlib.sha256(prize_json.encode()).hexdigest())',
+      'print("winnerOrder", winner_order)',
+      'print("winners", sorted(winner_order))',
+      'print("assignments", json.dumps(assignments, ensure_ascii=False, indent=2))'
+    ];
+    return lines.join('\n');
+  }
+
+  function render(draw) {
+    currentDraw = draw;
+    var status = statusClass(draw.status);
+    var pill = byId('statusPill');
+    pill.className = 'pill ' + status;
+    pill.textContent = STATUS_TEXT[draw.status] || draw.status;
+    setText('statusHint', STATUS_HINT[draw.status] || '');
+    setText('drawTitle', draw.title);
+    setText('drawId', 'draw id · ' + draw.id);
+    setText('mTarget', '#' + Number(draw.targetBlock).toLocaleString('en-US'));
+    setText('mTotal', draw.total);
+    setText('mCount', draw.count + ' / ' + draw.prizeSlots.length);
+    setText('mRules', draw.rulesVersion);
+    setText('mCreated', formatTime(draw.createdAt));
+    setText('mHeight', '#' + Number(draw.createdChainHeight).toLocaleString('en-US'));
+    setText('mPrizeDigest', draw.prizeDigest);
+    setText('mRosterDigest', draw.rosterDigest);
+    setText('rulesEcho', draw.rulesVersion);
+    renderSlots(draw.prizeSlots);
+
+    if (draw.status === 'failed') {
+      byId('statusNote').className = 'note warn';
+      setText('statusNote', '该抽奖单已失败并冻结结果。失败原因：' + (draw.settlement.lastError || '未知') + '。服务端不会换区块重抽。');
+    } else if (draw.status === 'completed') {
+      byId('statusNote').className = 'note ok';
+      setText('statusNote', '结果已最终确认，任何人可独立复验。');
+    } else if (draw.status === 'provisional') {
+      byId('statusNote').className = 'note';
+      setText('statusNote', '结果已生成但尚未最终确认；最终确认前如发生链重组，抽奖单会标记失败而不是重抽。');
+    } else {
+      byId('statusNote').className = 'note';
+      setText('statusNote', '目标区块确认后，结果由该区块哈希决定；服务端不会使用任何人提交的 winners。');
+    }
+
+    var hasBlock = !!draw.block;
+    show('blockPending', !hasBlock);
+    show('blockTable', hasBlock);
+    if (hasBlock) {
+      setText('bNumber', '#' + Number(draw.block.number).toLocaleString('en-US'));
+      setText('bHash', draw.block.hash);
+      setText('bTime', formatTime(new Date(Number(draw.block.timestamp) * 1000).toISOString()));
+      setText('bConf', draw.block.confirmations === null ? '—' : draw.block.confirmations);
+      setText('bFinal', draw.block.finalized ? '是 (finalized)' : '否（等待最终确认）');
+      var linkWrap = byId('bLinkWrap');
+      linkWrap.replaceChildren();
+      var link = el('a', '在 Etherscan 查看区块 #' + draw.block.number + ' ↗');
+      link.href = 'https://etherscan.io/block/' + Number(draw.block.number);
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      linkWrap.appendChild(link);
+    } else {
+      byId('bLinkWrap').replaceChildren();
+    }
+
+    var hasResult = Array.isArray(draw.winnerOrder) && Array.isArray(draw.assignments);
+    show('resultPending', !hasResult);
+    show('resultBody', hasResult);
+    if (hasResult) {
+      renderChips('orderChips', draw.winnerOrder);
+      renderChips('winnerChips', draw.winners || []);
+      renderAssignments(draw.assignments);
+      setText('mResultDigest', draw.resultDigest);
+    }
+
+    setText('pythonCode', buildPython(draw));
+    setText('sStatus', draw.status);
+    setText('sRetryable', draw.settlement.retryable ? '是，可继续轮询' : '否');
+    setText('sError', draw.settlement.lastError || '无');
+    setText('sAttempts', draw.settlement.attempts);
+    setText('sVerified', formatTime(draw.settlement.verifiedAt));
+    setText('sFinalized', formatTime(draw.settlement.finalizedAt));
+  }
+
+  function schedulePoll() {
+    if (pollTimer) clearTimeout(pollTimer);
+    if (!currentDraw || (currentDraw.status !== 'pending' && currentDraw.status !== 'provisional')) {
+      setText('pollInfo', currentDraw ? '已停止自动刷新' : '');
+      return;
+    }
+    var at = new Date(Date.now() + POLL_MS);
+    setText('pollInfo', '每 15 秒自动刷新 · 下次 ' + at.toLocaleTimeString('zh-CN', { hour12: false }));
+    pollTimer = setTimeout(load, POLL_MS);
+  }
+
+  async function load() {
+    if (!drawId) return;
+    try {
+      var res = await fetch(API_BASE + encodeURIComponent(drawId), {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        cache: 'no-store'
+      });
+      var body = await res.json();
+      if (!res.ok) {
+        var message = res.status === 404 ? '找不到该抽奖单，请检查链接。' :
+          res.status === 503 ? '抽奖单接口暂不可用（可能尚未配置数据库）。' :
+          '读取失败：' + (body && body.message ? body.message : ('HTTP ' + res.status));
+        renderError(message);
+        return;
+      }
+      clearError();
+      render(body);
+      schedulePoll();
+    } catch (error) {
+      renderError('网络错误，稍后会自动重试。');
+      schedulePoll();
+    }
+  }
+
+  function copyCode() {
+    var code = byId('pythonCode').textContent || '';
+    var done = function () {
+      setText('copyInfo', '已复制');
+      setTimeout(function () { setText('copyInfo', ''); }, 2000);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).then(done).catch(function () { fallbackCopy(code, done); });
+    } else {
+      fallbackCopy(code, done);
+    }
+  }
+
+  function fallbackCopy(text, done) {
+    var area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', 'readonly');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    try { document.execCommand('copy'); done(); } catch (error) { setText('copyInfo', '复制失败，请手动选择'); }
+    document.body.removeChild(area);
+  }
+
+  function init() {
+    var params = new URLSearchParams(window.location.search);
+    var id = params.get('id') || '';
+    if (!UUID_RE.test(id)) {
+      renderError('链接缺少有效的抽奖单 id（/draw.html?id=<uuid>）。');
+      byId('statusPill').textContent = '无法读取';
+      return;
+    }
+    drawId = id;
+    setText('drawId', 'draw id · ' + id);
+    byId('refreshBtn').addEventListener('click', load);
+    byId('copyBtn').addEventListener('click', copyCode);
+    load();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

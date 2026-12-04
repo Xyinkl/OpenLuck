@@ -26,7 +26,12 @@ OpenLuck/
 ├── functions/
 │   └── api/
 │       ├── lottery.js      # Cloudflare Pages Function（KV 存储）
-│       └── locale.js       # 语言回退用的国家 / 时区
+│       ├── locale.js       # 语言回退用的国家 / 时区
+│       └── draws/          # Snowball 抽奖单（D1 强一致幂等，见 docs/draw-api.md）
+├── draw.html               # 抽奖单公开验证页
+├── docs/draw-api.md        # 抽奖单 API / 运维契约
+├── migrations/             # D1 schema
+├── scripts/                # 静态资源白名单打包
 ├── wrangler.toml           # Cloudflare 配置
 └── README.md
 ```
@@ -145,3 +150,15 @@ MIT
 The homepage and history page support Chinese, English and Japanese. Manual choices are remembered; otherwise browser language, timezone and coarse Cloudflare region determine the language. Language changes preserve form entries and do not rerun a draw.
 
 Run regression checks with `node --test tests/i18n.test.js`. The winner selection algorithm is unchanged. `GET /api/lottery` reads an aggregated index (`index:lotteries`) and may be cached for about 45 seconds. `GET /api/lottery?rebuild=1` rebuilds that index from the existing `lottery:*` records without modifying them.
+
+## Snowball draw orders (new, not deployed)
+
+`POST /api/draws`, `GET /api/draws/{id}`, `POST /api/draws/{id}/settle` and `draw.html` implement immutable future-block draw orders backed by D1 with database-enforced idempotency. They are separate from `/api/lottery`, are disabled until `DRAW_DB` and `DRAW_ADMIN_SECRET` are configured, and do not read or write legacy KV data.
+
+Full request/response contract, status lifecycle, error codes, D1/secret setup, static allowlist packaging and rollback: [docs/draw-api.md](docs/draw-api.md).
+
+```bash
+npm test                    # 50 tests: new draw API + algorithm + legacy i18n
+npm run test:draws          # new API only
+npm run package:static      # allowlist-only static output in ./dist
+```
