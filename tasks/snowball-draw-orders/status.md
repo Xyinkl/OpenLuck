@@ -22,3 +22,5 @@
 - 真实 Cloudflare Pages 部署、D1 remote 迁移、secret 实际绑定
 - 主网 finality 时序与边缘缓存/限速行为
 - 浏览器视觉 QA（页面结构与 textContent 已静态检查）
+## Codex发布完成
+生产部署与GitHub已归档，55测试通过；详情deployment.md。真实活动尚未创建订单，预览人工合成数据与生产D1隔离。

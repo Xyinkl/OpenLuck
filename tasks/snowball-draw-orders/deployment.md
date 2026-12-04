@@ -9,4 +9,7 @@ Codex负责部署，DeepSeek实现。原生产版本1cdbd64，原Cloudflare生�
 - 仅preview D1插入明显标记“仅预览测试 · 合成数据 · 非真实抽奖”的人工测试行00000000-0000-4000-8000-000000000014。生产没有该行，未调用真实create/settle。
 - 浏览器检查完整中奖顺序及奖品分配；修复长hash撑开页面。最终实测320px scrollWidth=320，390px scrollWidth=390，截图见screenshots。
 - 预览alias一度缓存上一部署HTML；使用不可变部署URL复验通过，非误判空白加载页。
-- 生产上线与只读检查结果将在发布完成后补记。
+- 生产已部署：GitHub main 6c8a5b1，Cloudflare canonical deployment b7f48871-5e14-4ebd-a86f-eb496e2f1756，deploy success；先行direct deployment 3a13f40a。
+- Codex独立复跑55/55测试通过。生产首页/历史/验证页面200，合成测试ID查询404，生产draws COUNT(*)=0。未授权创建401，正确服务端鉴权+无效空参数400，无订单创建。
+- 只发布10项白名单静态文件。请求/wrangler.toml与/tasks/...返回站点默认HTML，不返回配置/文档内容。
+- Snowball服务器真实Node fetch鉴权探测400 INVALID_FIELD通过，服务凭据匹配；不执行真实create或settle。
