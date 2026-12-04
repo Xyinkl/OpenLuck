@@ -16,7 +16,8 @@ export async function startFakeRpc(options = {}) {
     finalizedHead: options.finalizedHead ?? null,
     blocks: new Map(),
     overrides: new Map(),
-    mode: 'ok', // ok | http500 | network | badjson
+    mode: 'ok', // ok | http500 | network | badjson | provider-error
+    providerErrorMessage: 'private upstream https://rpc.internal.example/?key=SUPERSECRET',
     calls: [],
     delayMs: 0,
   };
@@ -70,6 +71,11 @@ export async function startFakeRpc(options = {}) {
       if (state.mode === 'badjson') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end('<html>not json</html>');
+        return;
+      }
+      if (state.mode === 'provider-error') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ jsonrpc: '2.0', id: payload.id, error: { code: -32000, message: state.providerErrorMessage } }));
         return;
       }
 

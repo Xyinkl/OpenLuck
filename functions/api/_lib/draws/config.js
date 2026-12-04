@@ -14,7 +14,6 @@ export const SECRET_MIN_LENGTH = 24;
 const DEFAULTS = {
   minBlockMargin: 20,
   minConfirmations: 12,
-  finalityConfirmations: 64,
   rateLimitPerHour: 60,
 };
 
@@ -85,7 +84,6 @@ export function readConfig(env = {}) {
     allowedOrigins: originsFromEnv(env),
     minBlockMargin: intFromEnv(env, 'DRAW_MIN_BLOCK_MARGIN', DEFAULTS.minBlockMargin, 1, 10000),
     minConfirmations: intFromEnv(env, 'DRAW_MIN_CONFIRMATIONS', DEFAULTS.minConfirmations, 1, 10000),
-    finalityConfirmations: intFromEnv(env, 'DRAW_FINALITY_CONFIRMATIONS', DEFAULTS.finalityConfirmations, 1, 100000),
     rateLimitPerHour: intFromEnv(env, 'DRAW_RATE_LIMIT_PER_HOUR', DEFAULTS.rateLimitPerHour, 1, 1000000),
     maxBodyBytes: MAX_BODY_BYTES,
   };

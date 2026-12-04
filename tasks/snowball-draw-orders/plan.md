@@ -24,7 +24,7 @@
 2. `eth_chainId` 必须为 `0x1`；`eth_getBlockByNumber(target, false)` 必须返回同高度、64 hex hash、整数 timestamp。
 3. 已有 hash 且新 hash 不同 → 预 finality 直接 `failed/CHAIN_REORG`，不重抽；已 final 则拒绝覆写。
 4. 计算确认数：`< DRAW_MIN_CONFIRMATIONS` → pending（存 hash 但不存结果）；否则计算 `selectWinners` 并存 `provisional`。
-5. `target <= finalized` 或确认数 `>= DRAW_FINALITY_CONFIRMATIONS` → `completed`，写 `finalizedAt`。
+5. finalized 区块（结构合法且高度 >= target）→ `completed`，写 `finalizedAt`；finalized 缺失/失败/低于 target → 保持 `provisional` 可重试，不使用确认数 fallback。
 6. RPC 网络/HTTP/结构错误 → 保持 pending，记录 `lastError` 与 `retryable`，同一 key 可重试。
 7. 返回公开视图；变更时带 `X-OpenLuck-Updated: 1`。
 

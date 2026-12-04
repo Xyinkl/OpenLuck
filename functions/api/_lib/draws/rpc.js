@@ -45,8 +45,9 @@ async function rpcCall(config, method, params) {
     throw new RpcError('RPC_BAD_RESPONSE', 'RPC returned an invalid JSON-RPC envelope.', { retryable: false });
   }
   if (payload.error) {
-    const detail = typeof payload.error.message === 'string' ? payload.error.message.slice(0, 200) : 'unknown error';
-    throw new RpcError('RPC_PROVIDER_ERROR', `RPC provider error: ${detail}`);
+    // Never surface provider text: it can contain a private endpoint, API key,
+    // or other operator detail. The public contract only exposes a stable code.
+    throw new RpcError('RPC_PROVIDER_ERROR', 'RPC provider returned an error.');
   }
   if (payload.id !== 1) {
     throw new RpcError('RPC_BAD_RESPONSE', 'RPC response id mismatch.', { retryable: false });
@@ -100,13 +101,23 @@ export async function getBlockByNumber(config, number) {
   return { number, hash: raw.hash.toLowerCase(), timestamp };
 }
 
-/** Finalized head is a best-effort signal; null means "unknown, use confirmations". */
-export async function getFinalizedBlockNumber(config) {
-  try {
-    const raw = await rpcCall(config, 'eth_getBlockByNumber', ['finalized', false]);
-    if (!raw || typeof raw !== 'object') return null;
-    return parseQuantity(raw.number);
-  } catch {
-    return null;
+/**
+ * Fetch the finalized block. Returns null when the provider has no finalized
+ * tag yet. A malformed response is an error, never silently treated as finality:
+ * settlement must not complete on an unverified height or hash.
+ */
+export async function getFinalizedBlock(config) {
+  const raw = await rpcCall(config, 'eth_getBlockByNumber', ['finalized', false]);
+  if (raw === null) return null;
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new RpcError('RPC_BAD_RESPONSE', 'RPC returned an invalid finalized block payload.');
   }
+  const number = parseQuantity(raw.number);
+  if (number === null) {
+    throw new RpcError('RPC_BAD_RESPONSE', 'RPC returned an invalid finalized block number.');
+  }
+  if (typeof raw.hash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(raw.hash)) {
+    throw new RpcError('RPC_BAD_RESPONSE', 'RPC returned an invalid finalized block hash.');
+  }
+  return { number, hash: raw.hash.toLowerCase() };
 }

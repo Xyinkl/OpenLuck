@@ -45,7 +45,6 @@ async function setup(t, options = {}) {
       DRAW_RPC_URL: rpc.url,
       DRAW_MIN_BLOCK_MARGIN: '20',
       DRAW_MIN_CONFIRMATIONS: '12',
-      DRAW_FINALITY_CONFIRMATIONS: '64',
       DRAW_RATE_LIMIT_PER_HOUR: rateLimit,
       DRAW_ALLOWED_ORIGINS: 'https://snowball.example',
       ...bindings,
@@ -694,6 +693,149 @@ test('finalized blocks complete the draw and results are never overwritten', asy
   const row = await db.prepare('SELECT status, winner_order_json FROM draws WHERE id = ?').bind(draw.id).first();
   assert.equal(row.status, 'completed');
   assert.equal(row.winner_order_json, '[81,40,50]');
+});
+
+test('confirmations alone never complete a draw without a valid finalized block', async (t) => {
+  const { mf, rpc } = await setup(t);
+  const { draw } = await createOk(mf);
+  rpc.setBlock(1100, { hash: ZERO_HASH });
+  rpc.state.head = 2000; // 900 confirmations, well past any depth heuristic
+  rpc.state.finalizedHead = null;
+
+  const { json } = await requestSettle(mf, draw.id);
+  assert.equal(json.status, 'provisional');
+  assert.equal(json.block.finalized, false);
+  assert.equal(json.settlement.finalizedAt, null);
+  assert.equal(json.settlement.retryable, true);
+
+  // Malformed finality data must not be trusted either.
+  rpc.state.finalizedHead = 1099;
+  rpc.state.overrides.set(1099, { number: '0x44b', hash: '0xnothex', timestamp: '0x1' });
+  const malformed = await requestSettle(mf, draw.id);
+  assert.equal(malformed.json.status, 'provisional');
+  assert.equal(malformed.json.block.finalized, false);
+  assert.equal(malformed.json.settlement.lastError, 'RPC_BAD_RESPONSE');
+
+  // A finalized height below the target is not finality for this draw.
+  rpc.state.overrides.delete(1099);
+  const below = await requestSettle(mf, draw.id);
+  assert.equal(below.json.status, 'provisional');
+  assert.equal(below.json.settlement.lastError, null);
+});
+
+test('concurrent different-hash writers cannot overwrite the stored block', async (t) => {
+  const { mf, db } = await setup(t);
+  const { draw } = await createOk(mf);
+  const row = await db.prepare('SELECT * FROM draws WHERE id = ?').bind(draw.id).first();
+  const { persistSettlement } = await import('../functions/api/_lib/draws/store.js');
+
+  const base = {
+    id: draw.id,
+    status: 'provisional',
+    targetBlock: row.target_block,
+    total: row.total,
+    count: row.count,
+    prizeDigest: row.prize_digest,
+    rosterDigest: row.roster_digest,
+    blockNumber: row.target_block,
+    blockTimestamp: 1,
+    winnerOrder: [81, 40, 50],
+    winners: [40, 50, 81],
+    assignments: [
+      { number: 81, slotId: 'gold', name: 'Gold prize' },
+      { number: 40, slotId: 'silver', name: 'Silver prize' },
+      { number: 50, slotId: 'bronze', name: 'Bronze prize' },
+    ],
+    resultDigest: 'a'.repeat(64),
+    verifiedAt: new Date().toISOString(),
+    finalizedAt: null,
+    verifiedHead: 1111,
+    confirmations: 12,
+    finalized: false,
+    lastError: null,
+    updatedAt: new Date().toISOString(),
+  };
+  const hashA = '0x' + 'a'.repeat(64);
+  const hashB = '0x' + 'b'.repeat(64);
+  const [changesA, changesB] = await Promise.all([
+    persistSettlement(db, { ...base, blockHash: hashA }),
+    persistSettlement(db, { ...base, blockHash: hashB }),
+  ]);
+  assert.equal(changesA + changesB, 1, 'only one concurrent writer may store a block hash');
+
+  const after = await db.prepare('SELECT block_hash, winner_order_json FROM draws WHERE id = ?').bind(draw.id).first();
+  assert.ok(after.block_hash === hashA || after.block_hash === hashB);
+  assert.equal(after.winner_order_json, '[81,40,50]');
+});
+
+test('completed rows reject late writers with a different block or result', async (t) => {
+  const { mf, db, rpc } = await setup(t);
+  const { draw } = await createOk(mf);
+  rpc.setBlock(1100, { hash: ZERO_HASH });
+  rpc.state.head = 1111;
+  rpc.state.finalizedHead = 1100;
+  const completed = await requestSettle(mf, draw.id);
+  assert.equal(completed.json.status, 'completed');
+
+  const row = await db.prepare('SELECT * FROM draws WHERE id = ?').bind(draw.id).first();
+  const { persistSettlement, markFailed } = await import('../functions/api/_lib/draws/store.js');
+  const hostile = {
+    id: draw.id,
+    status: 'completed',
+    targetBlock: row.target_block,
+    total: row.total,
+    count: row.count,
+    prizeDigest: row.prize_digest,
+    rosterDigest: row.roster_digest,
+    blockHash: '0x' + 'f'.repeat(64),
+    blockNumber: 1100,
+    blockTimestamp: 1,
+    winnerOrder: [1],
+    winners: [1],
+    assignments: [{ number: 1, slotId: 'gold', name: 'Gold prize' }],
+    resultDigest: 'f'.repeat(64),
+    verifiedAt: row.verified_at,
+    finalizedAt: row.finalized_at,
+    verifiedHead: 2000,
+    confirmations: 900,
+    finalized: true,
+    lastError: null,
+    updatedAt: new Date().toISOString(),
+  };
+  assert.equal(await persistSettlement(db, hostile), 0);
+  assert.equal(await persistSettlement(db, { ...hostile, blockHash: ZERO_HASH, status: 'provisional' }), 0);
+  await markFailed(db, { id: draw.id, error: 'CHAIN_REORG', updatedAt: new Date().toISOString() });
+
+  const after = await db.prepare('SELECT status, block_hash, winner_order_json, result_digest FROM draws WHERE id = ?').bind(draw.id).first();
+  assert.equal(after.status, 'completed');
+  assert.equal(after.block_hash, ZERO_HASH);
+  assert.equal(after.winner_order_json, '[81,40,50]');
+  assert.equal(after.result_digest, row.result_digest);
+});
+
+test('provider RPC error text is never exposed to callers', async (t) => {
+  const { mf, rpc } = await setup(t);
+  const { draw } = await createOk(mf);
+  rpc.setBlock(1100, { hash: ZERO_HASH });
+  rpc.state.head = 1111;
+  rpc.state.mode = 'provider-error';
+
+  const settle = await requestSettle(mf, draw.id);
+  assert.equal(settle.res.status, 200);
+  assert.equal(settle.json.status, 'pending');
+  assert.equal(settle.json.settlement.lastError, 'RPC_PROVIDER_ERROR');
+  assert.equal(settle.json.settlement.retryable, true);
+
+  const create = await requestCreate(mf, await payload({ title: 'provider error draw' }));
+  assert.equal(create.res.status, 503);
+  assert.equal(create.json.error, 'RPC_PROVIDER_ERROR');
+  assert.equal(create.json.retryable, true);
+
+  for (const raw of [JSON.stringify(settle.json), JSON.stringify(create.json)]) {
+    assert.ok(!raw.includes('SUPERSECRET'));
+    assert.ok(!raw.includes('rpc.internal.example'));
+    assert.ok(!raw.includes('private upstream'));
+  }
 });
 
 test('a pre-finality reorg fails the draw and never re-draws with a new hash', async (t) => {

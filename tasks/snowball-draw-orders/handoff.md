@@ -24,15 +24,25 @@
 - 参数：`1 <= count <= total <= 1000`；`prizeSlots.length = count`，`slotId` 唯一；`prizeDigest = SHA256(JSON.stringify(规范对象))`；`rosterDigest` 64 hex；规则版本 `openluck-sha256-v1-order`。
 - 区块：创建时固定 RPC 取链高，`targetBlock >= head + margin + 1`，记录 `createdChainHeight`/`createdAt`；客户端不能指定 RPC。
 - 算法：上游 `1cdbd64 selectWinners`；`winnerOrder` 原始顺序，`winners` 升序，`assignments[i] = winnerOrder[i] → prizeSlots[i]`。
-- 状态：`pending`（确认不足/RPC 可重试失败）→ `provisional`（hash 已验证、结果已存）→ `completed`（finalized 或确认数达阈值）；预 finality 重组 → `failed/CHAIN_REORG`，不重抽；终态不调 RPC。
+- 状态：`pending`（确认不足/RPC 可重试失败）→ `provisional`（hash 已验证、结果已存）→ `completed`（RPC 的 finalized 区块结构合法且高度 >= target）；finalized 缺失/失败保持 provisional 可重试；预 finality 重组 → `failed/CHAIN_REORG`，不重抽；终态不调 RPC。
 - 安全：secret 缺失 fail closed；Bearer 恒定时间比较；限速、256 KiB body 上限、写接口 Origin allowlist；公开响应白名单不含 clientId/key/roster/secret/RPC URL。
+
+## Codex 复审修复（2026-12-04）
+
+针对 `codex-review.md` 的 5 条意见已处理：
+
+1. **finality fallback 已删除**：`DRAW_FINALITY_CONFIRMATIONS` 配置项移除；`getFinalizedBlock` 校验 `number` 与 64-hex `hash`，只有 finalized 高度 `>= target` 才 `completed`；缺失/错误/低于 target 保持 `provisional`，`finalized:false`、`retryable:true`，并记录稳定错误码。同高度 hash 不一致记 `FINALITY_HASH_MISMATCH`，不完成。新增测试：`confirmations alone never complete...`。
+2. **快照与终态不可覆写**：`persistSettlement` 增加 `target_block/total/count/prize_digest/roster_digest` 与 `block_hash` 守卫，`completed` 行不被更新。新增测试：`completed rows reject late writers...`（直接调用真实 D1 store 写不同 block/result，均 0 行变更）。
+3. **绑定缺失与 allowlist**：无 `DRAW_DB`/secret 时新接口 503，旧站不变；静态发布继续使用 `scripts/static-allowlist.txt`（已测排除 tasks/tests/migrations/functions）。
+4. **RPC 错误脱敏**：`RPC_PROVIDER_ERROR` 只返回固定文案，不再拼接 provider message。新增测试：`provider RPC error text is never exposed...`（断言不含 URL/密钥片段）。
+5. **幂等快查顺序**：创建仍先按 `(clientId, key)` 查现有单，再限速/RPC/未来区块校验；网络超时后同 key 可找回原单，已有重放/并发测试覆盖。
 
 ## 检查结果（已执行）
 
 ```text
 npm test
-ℹ tests 50  ℹ pass 50  ℹ fail 0
-（32 handler/D1 集成 + 7 algorithm + 11 legacy i18n）
+ℹ tests 54  ℹ pass 54  ℹ fail 0
+（36 handler/D1 集成 + 7 algorithm + 11 legacy i18n）
 
 bash scripts/package-static.sh /tmp/openluck-dist-check
 packaged 10 static files
@@ -42,7 +52,7 @@ npx wrangler pages functions build --outdir /tmp/openluck-fn-check
 ✨ Compiled Worker successfully
 ```
 
-新增测试直接运行真实 `onRequest` handler，使用 Miniflare/workerd + 本地 D1 + 可控 fake JSON-RPC，覆盖：401/403/409/413/415/429/502/503、并发同 key 收敛一行、唯一索引直接冲突、参数/摘要冻结、过去区块、错误链/高度/hash、RPC 失败恢复、provisional→completed、完成后不调 RPC、PRE-finality reorg → failed、公开泄漏、allowlist、页面 textContent、算法固定向量。
+新增测试直接运行真实 `onRequest` handler，使用 Miniflare/workerd + 本地 D1 + 可控 fake JSON-RPC，覆盖：401/403/409/413/415/429/502/503、并发同 key 收敛一行、唯一索引直接冲突、并发不同 hash 仅一个写入、参数/摘要冻结、过去区块、错误链/高度/hash、RPC 失败恢复、provisional→completed、finalized 缺失/畸形/低于 target 不完成、完成/失败终态不可覆写、RPC 错误文案脱敏、PRE-finality reorg → failed、公开泄漏、allowlist、页面 textContent、算法固定向量。
 
 ## 未完成 / 未验证
 

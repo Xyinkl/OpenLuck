@@ -2,7 +2,7 @@ import { ascendingCopy, buildAssignments, computeResultDigest, selectWinnerOrder
 import {
   getBlockByNumber,
   getChainContext,
-  getFinalizedBlockNumber,
+  getFinalizedBlock,
   RpcError,
   rpcErrorToApiError,
 } from './rpc.js';
@@ -20,7 +20,7 @@ function nowIso() {
  * Status policy:
  *   pending     — target block not yet confirmed enough (or RPC is retryably down)
  *   provisional — block hash verified, confirmations >= minimum, not finalized
- *   completed   — target block finalized (or confirmations >= finality fallback)
+ *   completed   — the RPC's verified finalized block covers the target block
  *   failed      — terminal protocol error (e.g. pre-finality reorg); never redrawn
  */
 export async function settleDraw(db, config, draw) {
@@ -82,21 +82,45 @@ export async function settleDraw(db, config, draw) {
     assignments,
   });
 
-  const finalizedHead = await getFinalizedBlockNumber(config);
-  const finalized =
-    finalizedHead !== null ? finalizedHead >= draw.targetBlock : confirmations >= config.finalityConfirmations;
+  // Finality is only accepted from a structurally valid `finalized` block that
+  // covers the target. There is deliberately no confirmation-count fallback:
+  // "deep enough" is not Ethereum finality. Missing or failed finality data
+  // leaves a verified result provisional and retryable.
+  let finalizedBlock = null;
+  let finalityError = null;
+  try {
+    finalizedBlock = await getFinalizedBlock(config);
+  } catch (error) {
+    if (!(error instanceof RpcError)) throw rpcErrorToApiError(error);
+    finalityError = error.code;
+  }
+  if (finalizedBlock && finalizedBlock.number === draw.targetBlock && finalizedBlock.hash !== block.hash) {
+    finalityError = 'FINALITY_HASH_MISMATCH';
+    finalizedBlock = null;
+  }
+  const finalized = Boolean(finalizedBlock && finalizedBlock.number >= draw.targetBlock);
   const status = finalized ? 'completed' : 'provisional';
   const timestamp = nowIso();
 
-  // Nothing changed (same hash, same status, result already stored): this poll
-  // is a true no-op and must not bump attempts or timestamps.
-  if (draw.status === status && draw.blockHash === block.hash && draw.winnerOrderJson) {
+  // Nothing changed (same hash, same status, same result and same last error):
+  // this poll is a true no-op and must not bump attempts or timestamps.
+  if (
+    draw.status === status &&
+    draw.blockHash === block.hash &&
+    draw.winnerOrderJson &&
+    (draw.lastError || null) === finalityError
+  ) {
     return { draw, updated: false };
   }
 
   const changes = await persistSettlement(db, {
     id: draw.id,
     status,
+    targetBlock: draw.targetBlock,
+    total: draw.total,
+    count: draw.count,
+    prizeDigest: draw.prizeDigest,
+    rosterDigest: draw.rosterDigest,
     blockHash: block.hash,
     blockNumber: block.number,
     blockTimestamp: block.timestamp,
@@ -109,7 +133,7 @@ export async function settleDraw(db, config, draw) {
     verifiedHead: head,
     confirmations,
     finalized,
-    lastError: null,
+    lastError: finalityError,
     updatedAt: timestamp,
   });
 

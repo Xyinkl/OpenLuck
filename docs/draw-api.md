@@ -192,7 +192,8 @@ Before a result exists, `block`, `winnerOrder`, `winners`, `assignments` and
 - `block.confirmations` — `verifiedHead - targetBlock + 1` observed when the
   result was verified (informational; may lag the current head).
 - `settlement.lastError` — machine string such as `AWAITING_CONFIRMATIONS`,
-  `RPC_HTTP_ERROR`, `RPC_UNAVAILABLE`, `BLOCK_NOT_AVAILABLE`, `CHAIN_REORG`.
+  `RPC_HTTP_ERROR`, `RPC_UNAVAILABLE`, `RPC_BAD_RESPONSE`,
+  `BLOCK_NOT_AVAILABLE`, `FINALITY_HASH_MISMATCH`, `CHAIN_REORG`.
 
 ### `resultDigest`
 
@@ -228,7 +229,7 @@ Completed/failed orders return immediately and do not call the RPC.
 | --- | --- |
 | `pending` | Fewer than `DRAW_MIN_CONFIRMATIONS` (default 12) confirmations, target block not available, or a retryable RPC failure. Result not stored. |
 | `provisional` | Target block fetched and hash verified; result computed and stored; waiting for finality. A pre-finality reorg turns this terminal (`failed`) instead of redrawing. |
-| `completed` | Target block is `<= finalized` head, or confirmations reach `DRAW_FINALITY_CONFIRMATIONS` (default 64) when the RPC does not expose a finalized block. Immutable; later settle calls do not touch the RPC. |
+| `completed` | The RPC's structurally valid `finalized` block covers the target block. Immutable; later settle calls do not touch the RPC. There is no confirmation-count fallback: a provider without a usable `finalized` tag stays `provisional`. |
 | `failed` | Terminal protocol error (`CHAIN_REORG`). Never re-drawn with another hash; requires operator action. |
 
 ### Chain verification rules
@@ -242,6 +243,12 @@ Completed/failed orders return immediately and do not call the RPC.
 - Once a block hash is stored it is never replaced. A different hash for the
   same height before finality produces `failed / CHAIN_REORG`; the previously
   computed `winnerOrder` is kept for audit but must not be paid out.
+- **Finality** comes only from a structurally verified `finalized` block whose
+  height is at least the target. A missing tag, malformed payload, provider
+  error, or finalized height below the target keeps the verified result
+  `provisional` with `finalized: false` and `retryable: true`; there is no
+  confirmation-count fallback. At the same height, the finalized hash must also
+  match the stored target hash.
 - The server never accepts client-supplied winners, hashes, chain ids, or
   result digests.
 
@@ -300,8 +307,7 @@ Shape:
 | `DRAW_RPC_URL` | plain var | no | `https://ethereum-rpc.publicnode.com`; must be a trusted Ethereum mainnet RPC |
 | `DRAW_ALLOWED_ORIGINS` | plain var | no | comma-separated bare origins, e.g. `https://snowball.example`; empty means no browser writes |
 | `DRAW_MIN_BLOCK_MARGIN` | var | no | default 20; create requires `targetBlock >= head + margin + 1` |
-| `DRAW_MIN_CONFIRMATIONS` | var | no | default 12 |
-| `DRAW_FINALITY_CONFIRMATIONS` | var | no | default 64 fallback when `finalized` tag is unavailable |
+| `DRAW_MIN_CONFIRMATIONS` | var | no | default 12; minimum confirmations before a verified result is stored as `provisional` |
 | `DRAW_RATE_LIMIT_PER_HOUR` | var | no | default 60 creates per client/IP/hour |
 
 Never put the secret in `wrangler.toml`, the repository, the page, or logs.
@@ -436,7 +442,7 @@ Frozen compatibility vectors (upstream `1cdbd64`):
 
 ```bash
 npm ci
-npm test                         # 50 tests: 32 handler/D1 + 7 algorithm + 11 legacy
+npm test                         # 54 tests: 36 handler/D1 + 7 algorithm + 11 legacy
 npm run test:draws               # new API only
 bash scripts/package-static.sh /tmp/openluck-dist
 npx wrangler pages functions build --outdir /tmp/openluck-fn
@@ -463,6 +469,10 @@ a real draw against mainnet as a test.
   design, so an open browser is never required but a poller is.
 - A pre-finality reorg is terminal (`failed`) rather than automatically
   re-drawn; this favours auditability over availability.
+- Completion requires the trusted RPC to expose a structurally valid
+  `finalized` block at or above the target. A provider that lacks finality data
+  leaves the draw `provisional` indefinitely; there is no confirmation-count
+  shortcut to `completed`.
 - No list/search endpoint for draw orders; Snowball stores the returned ids.
 - `count` and `total` are capped at 1000; the request body cap is 256 KiB.
 - The public page shows numeric winning numbers and prize slots only; player

@@ -111,7 +111,9 @@ export async function pruneRateLimits(db, olderThanMs) {
 /**
  * Persist a verified settlement. The guard `block_hash IS NULL OR block_hash = ?`
  * plus the status guard make a second concurrent writer a no-op instead of an
- * overwrite, and completed rows are never touched.
+ * overwrite, and completed rows are never touched. The immutable snapshot
+ * columns (target/total/count/digests) must still match the row that was read,
+ * so a result can never be written against different frozen parameters.
  */
 export async function persistSettlement(db, settlement) {
   return runDb(async () => {
@@ -124,7 +126,9 @@ export async function persistSettlement(db, settlement) {
            confirmations = ?, finalized = ?, attempts = attempts + 1,
            last_error = ?, updated_at = ?
          WHERE id = ? AND status IN ('pending', 'provisional')
-           AND (block_hash IS NULL OR block_hash = ?)`,
+           AND (block_hash IS NULL OR block_hash = ?)
+           AND target_block = ? AND total = ? AND count = ?
+           AND prize_digest = ? AND roster_digest = ?`,
       )
       .bind(
         settlement.status,
@@ -144,6 +148,11 @@ export async function persistSettlement(db, settlement) {
         settlement.updatedAt,
         settlement.id,
         settlement.blockHash,
+        settlement.targetBlock,
+        settlement.total,
+        settlement.count,
+        settlement.prizeDigest,
+        settlement.rosterDigest,
       )
       .run();
     return result.meta ? result.meta.changes : 0;

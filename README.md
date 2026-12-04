@@ -158,7 +158,7 @@ Run regression checks with `node --test tests/i18n.test.js`. The winner selectio
 Full request/response contract, status lifecycle, error codes, D1/secret setup, static allowlist packaging and rollback: [docs/draw-api.md](docs/draw-api.md).
 
 ```bash
-npm test                    # 50 tests: new draw API + algorithm + legacy i18n
+npm test                    # 54 tests: new draw API + algorithm + legacy i18n
 npm run test:draws          # new API only
 npm run package:static      # allowlist-only static output in ./dist
 ```

@@ -21,7 +21,7 @@
 | T13 | 静态 allowlist 打包 | done | `scripts/package-static.sh`、`scripts/static-allowlist.txt`、`package.json` | 排除 tasks/tests/migrations/functions |
 | T14 | 缓存头/配置/README | done | `_headers`、`wrangler.toml`、`README.md` | `/draw.html` 60s；D1 注释示例 |
 | T15 | 对外文档 | done | `docs/draw-api.md` | 契约/状态机/错误/部署/回退/验证 |
-| T16 | 全量验证 | done | — | 50/50 测试、打包、functions build |
+| T16 | 全量验证 | done | — | 54/54 测试、打包、functions build |
 | T17 | 任务交接文件与提交 | done | `tasks/snowball-draw-orders/*`、git commit | 本文件 + handoff |
 
 依赖：T2/T3/T4/T5/T7 → T6/T8 → T10/T11；T13/T14/T15 可并行；T17 最后。
